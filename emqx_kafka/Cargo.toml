@@ -1,0 +1,37 @@
+[package]
+name = "emqx-kafka"
+version = "0.1.0"
+edition = "2021"
+description = "MQTT to Kafka data sync service"
+
+[dependencies]
+# Async runtime
+tokio = { version = "1", features = ["full"] }
+
+# MQTT client (pure Rust, cross-platform)
+rumqttc = "0.24"
+
+# Kafka client (pure Rust, no C deps, supports SASL/PLAIN)
+rskafka = "0.6"
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Configuration
+config = "0.14"
+dotenvy = "0.15"
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Date/time
+chrono = { version = "0.4", features = ["serde"] }
+
+# Error handling
+anyhow = "1"
+
+[profile.release]
+strip = true
+lto = true

@@ -1,0 +1,17 @@
+[mqtt]
+host = "192.168.1.82"
+port = 8083
+username = "${MQTT_USERNAME}"
+password = "${MQTT_PASSWORD}"
+client_id = "emqx-kafka-sync"
+subscribe_topic = "thing/product/+/osd"
+keep_alive_secs = 30
+
+[kafka]
+host = "192.168.1.132"
+port = 9092
+username = "${KAFKA_USERNAME}"
+password = "${KAFKA_PASSWORD}"
+topic = "device-data"
+# Use SASL/PLAIN auth; leave empty to disable
+sasl_mechanism = "PLAIN"

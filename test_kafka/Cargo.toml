@@ -1,0 +1,8 @@
+[package]
+name = "kafka_test"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+# 纯 Rust 实现的 Kafka 客户端，不需要任何本地编译依赖
+kafka = "0.10.0"

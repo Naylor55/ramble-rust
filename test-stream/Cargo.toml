@@ -1,0 +1,9 @@
+[package]
+name = "test-stream"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+tokio = { version = "1.0", features = ["full"] }
+async-stream = "0.3"
+futures = "0.3"

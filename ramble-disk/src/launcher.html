@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>DiskMap — 磁盘空间分析</title>
+<style>
+:root{
+  --bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;
+  --text:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--green:#3fb950;
+  --danger:#f85149;--warn:#d29922;--tt:rgba(13,17,23,.97);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI','PingFang SC',system-ui,sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+/* ── Header ── */
+header{padding:13px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;background:var(--surface);flex-shrink:0}
+.logo{font-size:19px;font-weight:700;letter-spacing:-.5px;color:var(--accent);display:flex;align-items:center;gap:8px}
+.logo em{color:var(--muted);font-style:normal;font-weight:400;font-size:12px}
+.hstats{display:flex;gap:18px;margin-left:auto}
+.hstat .sv{font-size:16px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums;text-align:right}
+.hstat .sl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;text-align:right}
+
+/* ── Path bar ── */
+.pathbar{padding:10px 20px;background:var(--bg);border-bottom:1px solid var(--border);flex-shrink:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pathbar-label{font-size:11px;color:var(--muted);white-space:nowrap}
+.path-input-wrap{flex:1;min-width:200px;position:relative;display:flex;align-items:center}
+#pathInput{
+  width:100%;background:var(--surface);border:1px solid var(--border);color:var(--text);
+  padding:7px 36px 7px 12px;border-radius:7px;font-size:13px;font-family:inherit;
+  transition:border-color .15s;
+}
+#pathInput:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(88,166,255,.12)}
+#pathInput::placeholder{color:var(--muted)}
+.path-clear{position:absolute;right:10px;cursor:pointer;color:var(--muted);font-size:14px;display:none;padding:2px;border-radius:3px;transition:color .15s;background:none;border:none}
+.path-clear:hover{color:var(--text)}
+.drive-btns{display:flex;gap:6px;flex-wrap:wrap}
+.drive-btn{
+  background:var(--surface2);border:1px solid var(--border);color:var(--text);
+  padding:5px 11px;border-radius:6px;cursor:pointer;font-size:12px;
+  transition:all .15s;white-space:nowrap;display:flex;align-items:center;gap:5px;
+}
+.drive-btn:hover{background:var(--border);border-color:var(--accent)}
+.drive-btn.active{background:rgba(88,166,255,.15);border-color:var(--accent);color:var(--accent)}
+.scan-btn{
+  background:var(--accent);color:#000;border:none;padding:7px 18px;
+  border-radius:7px;cursor:pointer;font-size:13px;font-weight:600;
+  transition:all .15s;white-space:nowrap;display:flex;align-items:center;gap:6px;
+}
+.scan-btn:hover{background:#79b8ff}
+.scan-btn:disabled{background:var(--border);color:var(--muted);cursor:not-allowed}
+.depth-wrap{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
+#depthSel{background:var(--surface);border:1px solid var(--border);color:var(--text);padding:5px 8px;border-radius:6px;font-size:12px;cursor:pointer}
+
+/* ── Main layout ── */
+.main{flex:1;display:flex;overflow:hidden}
+#tc{flex:1;position:relative;overflow:hidden}
+canvas{display:block;width:100%;height:100%;cursor:crosshair}
+.sidebar{width:268px;min-width:268px;background:var(--surface);border-left:1px solid var(--border);overflow-y:auto;display:flex;flex-direction:column}
+.ss{padding:14px;border-bottom:1px solid var(--border)}
+.st{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:9px;font-weight:600}
+.dr{display:flex;justify-content:space-between;padding:3px 0;font-size:12px}
+.dk{color:var(--muted)}.dv{color:var(--text);font-weight:500;font-variant-numeric:tabular-nums;text-align:right;max-width:145px;overflow:hidden;text-overflow:ellipsis}
+.bar-track{background:var(--border);border-radius:3px;height:5px;margin-top:5px;overflow:hidden}
+.bar-fill{height:100%;border-radius:3px;background:var(--accent);transition:width .35s}
+.tl{list-style:none}
+.tl li{display:flex;align-items:center;gap:6px;padding:4px 0;font-size:11px;cursor:pointer;border-radius:4px;transition:background .1s;overflow:hidden}
+.tl li:hover{background:var(--border)}
+.tl .ls{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0}
+.tl .lb{width:32px;height:3px;background:var(--border);border-radius:2px;overflow:hidden;flex-shrink:0}
+.tl .lbf{height:100%;background:var(--green);border-radius:2px}
+.legend{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px}
+.li{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted)}
+.ld{width:9px;height:9px;border-radius:2px;flex-shrink:0}
+
+/* ── Tooltip ── */
+#tooltip{position:fixed;background:var(--tt);border:1px solid var(--border);border-radius:8px;padding:10px 13px;font-size:12px;pointer-events:none;display:none;z-index:999;max-width:300px;box-shadow:0 8px 32px rgba(0,0,0,.5)}
+.tn{font-weight:700;margin-bottom:4px;word-break:break-all;font-size:13px}
+.tr{display:flex;justify-content:space-between;gap:20px;color:var(--muted)}
+.tr span:last-child{color:var(--text)}
+#hl{pointer-events:none;position:absolute;border:2px solid rgba(255,255,255,.85);border-radius:2px;display:none;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+
+/* ── Loading overlay ── */
+#overlay{
+  position:absolute;inset:0;background:rgba(13,17,23,.85);
+  display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;z-index:100;
+  backdrop-filter:blur(2px);
+}
+#overlay.show{display:flex}
+.spinner{width:40px;height:40px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.overlay-text{font-size:14px;color:var(--muted)}
+.overlay-sub{font-size:12px;color:var(--muted);opacity:.7}
+
+/* ── Empty / welcome state ── */
+#welcome{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;
+  color:var(--muted);pointer-events:none;
+}
+#welcome.hidden{display:none}
+.wico{font-size:56px;opacity:.25}
+.wt{font-size:16px;font-weight:600;opacity:.5}
+.ws{font-size:13px;opacity:.35}
+
+/* ── Error banner ── */
+#errBanner{
+  display:none;position:absolute;top:12px;left:50%;transform:translateX(-50%);
+  background:rgba(248,81,73,.15);border:1px solid var(--danger);border-radius:8px;
+  padding:9px 16px;font-size:13px;color:var(--danger);z-index:200;
+  max-width:500px;text-align:center;
+}
+#errBanner.show{display:block}
+
+/* ── Footer ── */
+footer{padding:6px 20px;font-size:11px;color:var(--muted);background:var(--surface);border-top:1px solid var(--border);display:flex;justify-content:space-between;flex-shrink:0}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🗺 DiskMap <em>Disk Space Visualizer v0.2</em></div>
+  <div class="hstats" id="hstats" style="display:none">
+    <div class="hstat"><div class="sv" id="hSize">—</div><div class="sl">Total</div></div>
+    <div class="hstat"><div class="sv" id="hFiles">—</div><div class="sl">Files</div></div>
+    <div class="hstat"><div class="sv" id="hDirs">—</div><div class="sl">Folders</div></div>
+    <div class="hstat"><div class="sv" id="hTime">—</div><div class="sl">扫描用时</div></div>
+  </div>
+</header>
+
+<div class="pathbar">
+  <span class="pathbar-label">📂 扫描路径：</span>
+  <!-- Drive shortcuts -->
+  <div class="drive-btns" id="driveBtns"></div>
+  <!-- Free-form input -->
+  <div class="path-input-wrap">
+    <input id="pathInput" type="text" placeholder="输入路径，如 C:\Users 或 /home/user …" autocomplete="off" spellcheck="false">
+    <button class="path-clear" id="pathClear" title="清除" onclick="clearPath()">✕</button>
+  </div>
+  <!-- Depth -->
+  <div class="depth-wrap">
+    <span>深度</span>
+    <select id="depthSel">
+      <option value="2">2</option>
+      <option value="3">3</option>
+      <option value="4" selected>4</option>
+      <option value="5">5</option>
+      <option value="6">6</option>
+      <option value="0">无限</option>
+    </select>
+  </div>
+  <!-- Scan button -->
+  <button class="scan-btn" id="scanBtn" onclick="startScan()">
+    <span id="scanIcon">▶</span> 开始扫描
+  </button>
+</div>
+
+<div class="main">
+  <div id="tc">
+    <canvas id="cv"></canvas>
+    <div id="hl"></div>
+
+    <!-- Loading overlay -->
+    <div id="overlay">
+      <div class="spinner"></div>
+      <div class="overlay-text" id="overlayText">正在扫描…</div>
+      <div class="overlay-sub" id="overlaySub"></div>
+    </div>
+
+    <!-- Welcome / empty state -->
+    <div id="welcome">
+      <div class="wico">🗺</div>
+      <div class="wt">选择盘符或输入路径，开始扫描</div>
+      <div class="ws">支持 Windows 盘符（C:\）和 Linux/macOS 路径（/home）</div>
+    </div>
+
+    <!-- Error banner -->
+    <div id="errBanner"></div>
+  </div>
+
+  <div class="sidebar">
+    <div class="ss" id="dp">
+      <div class="st">📂 选中项</div>
+      <div style="color:var(--muted);font-size:12px">将鼠标悬停在色块上查看详情</div>
+    </div>
+    <div class="ss">
+      <div class="st">🏆 最大文件 Top 15</div>
+      <ul class="tl" id="topList"></ul>
+    </div>
+    <div class="legend">
+      <div style="width:100%;font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);font-weight:600;margin-bottom:4px">颜色深度</div>
+      <div class="li"><div class="ld" style="background:#4A90D9"></div>Depth 0</div>
+      <div class="li"><div class="ld" style="background:#5BA85C"></div>Depth 1</div>
+      <div class="li"><div class="ld" style="background:#D4913A"></div>Depth 2</div>
+      <div class="li"><div class="ld" style="background:#9B59B6"></div>Depth 3</div>
+      <div class="li"><div class="ld" style="background:#E74C3C"></div>Depth 4+</div>
+    </div>
+  </div>
+</div>
+
+<div id="tooltip"></div>
+
+<footer>
+  <span>DiskMap v0.2 — Built with Rust 🦀 | Squarified Treemap</span>
+  <span id="fs">就绪 — 选择路径后点击「开始扫描」</span>
+</footer>
+
+<script>
+let R = [], totalSize = 0, DR = [];
+let cv, ctx, W, H;
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+window.onload = async () => {
+  cv = document.getElementById('cv');
+  ctx = cv.getContext('2d');
+  resize();
+  window.addEventListener('resize', () => { resize(); draw(); });
+  cv.addEventListener('mousemove', onMM);
+  cv.addEventListener('mouseleave', () => {
+    document.getElementById('tooltip').style.display = 'none';
+    document.getElementById('hl').style.display = 'none';
+  });
+
+  // Input events
+  const inp = document.getElementById('pathInput');
+  inp.addEventListener('input', () => {
+    document.getElementById('pathClear').style.display = inp.value ? 'block' : 'none';
+    // deactivate drive buttons
+    document.querySelectorAll('.drive-btn').forEach(b => b.classList.remove('active'));
+  });
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') startScan(); });
+
+  // Load drives
+  try {
+    const resp = await fetch('/drives');
+    const drives = await resp.json();
+    const btns = document.getElementById('driveBtns');
+    drives.forEach(d => {
+      const b = document.createElement('button');
+      b.className = 'drive-btn';
+      b.title = d.path;
+      b.textContent = d.label;
+      b.onclick = () => selectDrive(d.path, b);
+      btns.appendChild(b);
+    });
+  } catch(e) {
+    console.warn('Could not load drives:', e);
+  }
+};
+
+function selectDrive(path, btn) {
+  document.getElementById('pathInput').value = path;
+  document.getElementById('pathClear').style.display = 'block';
+  document.querySelectorAll('.drive-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+function clearPath() {
+  document.getElementById('pathInput').value = '';
+  document.getElementById('pathClear').style.display = 'none';
+  document.querySelectorAll('.drive-btn').forEach(b => b.classList.remove('active'));
+}
+
+// ── Scan ─────────────────────────────────────────────────────────────────────
+async function startScan() {
+  const path = document.getElementById('pathInput').value.trim();
+  if (!path) {
+    shakeInput(); return;
+  }
+  const depth = parseInt(document.getElementById('depthSel').value) || 4;
+
+  // Show loading
+  hideError();
+  setLoading(true, `正在扫描 ${path}`, '大目录可能需要几秒钟…');
+  document.getElementById('welcome').classList.add('hidden');
+  document.getElementById('scanBtn').disabled = true;
+
+  try {
+    const resp = await fetch('/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, depth }),
+    });
+    const data = await resp.json();
+
+    if (data.error) {
+      setLoading(false);
+      showError(data.error);
+      document.getElementById('scanBtn').disabled = false;
+      return;
+    }
+
+    // Success
+    R = data.rects;
+    DR = [...R];
+    totalSize = data.total_size;
+
+    // Update header stats
+    document.getElementById('hSize').textContent = data.total_human;
+    document.getElementById('hFiles').textContent = data.file_count.toLocaleString();
+    document.getElementById('hDirs').textContent = data.dir_count.toLocaleString();
+    document.getElementById('hTime').textContent = data.elapsed.toFixed(2) + 's';
+    document.getElementById('hstats').style.display = 'flex';
+
+    // Update footer
+    document.getElementById('fs').textContent =
+      `${data.scan_path} — ${data.total_human} / ${data.file_count.toLocaleString()} 个文件 / 用时 ${data.elapsed.toFixed(2)}s`;
+
+    buildTopList();
+    setLoading(false);
+    draw();
+
+  } catch (e) {
+    setLoading(false);
+    showError('连接失败：' + e.message);
+  }
+  document.getElementById('scanBtn').disabled = false;
+}
+
+function setLoading(show, text = '', sub = '') {
+  const ov = document.getElementById('overlay');
+  if (show) {
+    ov.classList.add('show');
+    document.getElementById('overlayText').textContent = text;
+    document.getElementById('overlaySub').textContent = sub;
+  } else {
+    ov.classList.remove('show');
+  }
+}
+
+function showError(msg) {
+  const b = document.getElementById('errBanner');
+  b.textContent = '❌ ' + msg;
+  b.classList.add('show');
+  setTimeout(() => b.classList.remove('show'), 5000);
+}
+function hideError() { document.getElementById('errBanner').classList.remove('show'); }
+
+function shakeInput() {
+  const inp = document.getElementById('pathInput');
+  inp.style.borderColor = 'var(--danger)';
+  inp.style.animation = 'none';
+  requestAnimationFrame(() => {
+    inp.style.transition = 'border-color .3s';
+    setTimeout(() => { inp.style.borderColor = ''; }, 600);
+  });
+}
+
+// ── Canvas ───────────────────────────────────────────────────────────────────
+function resize() {
+  const c = document.getElementById('tc');
+  W = c.clientWidth; H = c.clientHeight;
+  cv.width = W; cv.height = H;
+}
+
+function sx(r) {
+  return { ...r, x: r.x/1200*W, y: r.y/750*H, w: r.w/1200*W, h: r.h/750*H };
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  if (!DR.length) return;
+  for (const r of DR) {
+    const s = sx(r);
+    if (s.w < 2 || s.h < 2) continue;
+    ctx.fillStyle = s.color;
+    ctx.fillRect(s.x+1, s.y+1, s.w-2, s.h-2);
+    ctx.strokeStyle = 'rgba(13,17,23,0.7)'; ctx.lineWidth = 1;
+    ctx.strokeRect(s.x+.5, s.y+.5, s.w-1, s.h-1);
+    if (s.w > 36 && s.h > 18) {
+      const fs = Math.min(12, s.h/3.2);
+      ctx.fillStyle = 'rgba(255,255,255,.92)';
+      ctx.font = `bold ${fs}px 'Segoe UI',sans-serif`;
+      ctx.textBaseline = 'middle';
+      ctx.save(); ctx.rect(s.x+1, s.y+1, s.w-2, s.h-2); ctx.clip();
+      let lbl = s.name; const mw = s.w - 8;
+      while (ctx.measureText(lbl).width > mw && lbl.length > 3) lbl = lbl.slice(0,-4) + '…';
+      ctx.fillText(lbl, s.x+4, s.y+s.h*.37);
+      if (s.h > 34) {
+        ctx.fillStyle = 'rgba(255,255,255,.6)';
+        ctx.font = `${Math.min(10, s.h/4)}px 'Segoe UI',sans-serif`;
+        ctx.fillText(s.size_human, s.x+4, s.y+s.h*.63);
+      }
+      ctx.restore();
+    }
+  }
+}
+
+// ── Mouse interaction ─────────────────────────────────────────────────────────
+function onMM(e) {
+  if (!DR.length) return;
+  const br = cv.getBoundingClientRect(), mx = e.clientX-br.left, my = e.clientY-br.top;
+  let hit = null;
+  for (const r of DR) {
+    const s = sx(r);
+    if (mx >= s.x && mx <= s.x+s.w && my >= s.y && my <= s.y+s.h) {
+      if (!hit || r.depth > hit.depth) hit = { ...r, ...s };
+    }
+  }
+  const tt = document.getElementById('tooltip'), hl = document.getElementById('hl');
+  if (hit) {
+    const pct = ((hit.size / totalSize) * 100).toFixed(1);
+    tt.innerHTML = `<div class="tn">${hit.is_dir?'📁':'📄'} ${esc(hit.name)}</div>
+      <div class="tr"><span>大小</span><span>${hit.size_human}</span></div>
+      <div class="tr"><span>占比</span><span>${pct}%</span></div>
+      <div class="tr"><span>文件数</span><span>${hit.file_count.toLocaleString()}</span></div>
+      ${hit.is_dir?`<div class="tr"><span>子目录</span><span>${hit.dir_count.toLocaleString()}</span></div>`:''}
+      <div class="tr"><span>深度</span><span>${hit.depth}</span></div>
+      <div style="margin-top:5px;color:var(--muted);font-size:10px;word-break:break-all">${esc(hit.path)}</div>`;
+    tt.style.display = 'block';
+    let tx = e.clientX+14, ty = e.clientY-8;
+    tt.style.left = tx+'px'; tt.style.top = ty+'px';
+    const tr = tt.getBoundingClientRect();
+    if (tr.right > window.innerWidth-8) tt.style.left = (e.clientX - tr.width - 14)+'px';
+    if (tr.bottom > window.innerHeight-8) tt.style.top = (e.clientY - tr.height - 8)+'px';
+    hl.style.display = 'block';
+    hl.style.left = hit.x+'px'; hl.style.top = hit.y+'px';
+    hl.style.width = hit.w+'px'; hl.style.height = hit.h+'px';
+    showDetail(hit, pct);
+  } else {
+    tt.style.display = 'none'; hl.style.display = 'none';
+  }
+}
+
+function showDetail(r, pct) {
+  document.getElementById('dp').innerHTML = `
+    <div class="st">${r.is_dir?'📁':'📄'} 详情</div>
+    <div class="dr"><span class="dk">名称</span><span class="dv" title="${esc(r.name)}">${esc(r.name)}</span></div>
+    <div class="dr"><span class="dk">大小</span><span class="dv">${r.size_human}</span></div>
+    <div class="dr"><span class="dk">占总量</span><span class="dv">${pct}%</span></div>
+    <div class="dr"><span class="dk">文件数</span><span class="dv">${r.file_count.toLocaleString()}</span></div>
+    ${r.is_dir?`<div class="dr"><span class="dk">子目录</span><span class="dv">${r.dir_count.toLocaleString()}</span></div>`:''}
+    <div class="dr"><span class="dk">深度</span><span class="dv">${r.depth}</span></div>
+    <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100,pct)}%"></div></div>
+    <div style="margin-top:8px;font-size:10px;color:var(--muted);word-break:break-all">${esc(r.path)}</div>`;
+}
+
+function buildTopList() {
+  const files = R.filter(r => !r.is_dir).sort((a,b) => b.size-a.size).slice(0,15);
+  const mx = files[0]?.size || 1;
+  document.getElementById('topList').innerHTML = files.map(f => `
+    <li>
+      <span style="flex-shrink:0">📄</span>
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1" title="${esc(f.path)}">${esc(f.name)}</span>
+      <div class="lb"><div class="lbf" style="width:${(f.size/mx*100).toFixed(1)}%"></div></div>
+      <span class="ls">${f.size_human}</span>
+    </li>`).join('');
+}
+
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+</script>
+</body>
+</html>

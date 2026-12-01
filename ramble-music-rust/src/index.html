@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>聆Music - 黑金版</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div id="app" class="app-container">
+        <!-- 侧边栏 -->
+        <aside class="sidebar">
+            <div class="logo">
+                <span class="logo-icon">&#9835;</span>
+                <span class="logo-text">聆<span class="logo-accent">Music</span></span>
+            </div>
+
+            <nav class="nav-menu">
+                <a class="nav-item active" data-view="discover">
+                    <span class="nav-icon">&#128269;</span>
+                    <span>发现音乐</span>
+                </a>
+                <a class="nav-item" data-view="playlist">
+                    <span class="nav-icon">&#9835;</span>
+                    <span>播放列表</span>
+                </a>
+                <a class="nav-item" data-view="history">
+                    <span class="nav-icon">&#128337;</span>
+                    <span>播放历史</span>
+                </a>
+            </nav>
+
+            <div class="playlist-section">
+                <div class="section-header">
+                    <span>我的歌单</span>
+                </div>
+                <div class="playlist-list" id="playlistNav">
+                    <div class="playlist-item">
+                        <span class="playlist-icon">&#9835;</span>
+                        <span>默认歌单</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar-footer">
+                <div class="source-badge" id="sourceStatus">
+                    <span class="status-dot"></span>
+                    <span>引擎就绪</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- 主内容区 -->
+        <main class="main-content">
+            <!-- 顶部搜索栏 -->
+            <header class="top-bar">
+                <div class="search-box">
+                    <span class="search-icon">&#128269;</span>
+                    <input
+                        type="text"
+                        id="searchInput"
+                        class="search-input"
+                        placeholder="搜索歌曲、歌手、专辑..."
+                        autocomplete="off"
+                    />
+                    <button class="search-clear" id="searchClear" style="display:none">&#10005;</button>
+                </div>
+                <div class="platform-selector" id="platformSelector">
+                    <button class="platform-btn active" data-platform="wy">网易云</button>
+                    <button class="platform-btn" data-platform="tx">QQ</button>
+                    <button class="platform-btn" data-platform="kw">酷我</button>
+                    <button class="platform-btn" data-platform="kg">酷狗</button>
+                    <button class="platform-btn" data-platform="mg">咪咕</button>
+                </div>
+                <div class="quality-selector" id="qualitySelector">
+                    <button class="quality-btn active" data-quality="128k">标准</button>
+                    <button class="quality-btn" data-quality="320k">HQ</button>
+                    <button class="quality-btn" data-quality="flac">无损</button>
+                </div>
+            </header>
+
+            <!-- 内容区 -->
+            <div class="content-area" id="contentArea">
+                <!-- 发现音乐 - 默认视图 -->
+                <div class="view discover-view" id="viewDiscover">
+                    <!-- 推荐区域 -->
+                    <section class="hero-section">
+                        <div class="hero-backdrop"></div>
+                        <div class="hero-content">
+                            <h1 class="hero-title">发现你的音乐</h1>
+                            <p class="hero-subtitle">搜索你喜欢的歌曲，开始聆听</p>
+                        </div>
+                    </section>
+
+                    <!-- 热门搜索标签 -->
+                    <section class="hot-tags">
+                        <span class="tag-label">热门搜索：</span>
+                        <span class="tag" data-keyword="周杰伦">周杰伦</span>
+                        <span class="tag" data-keyword="Taylor Swift">Taylor Swift</span>
+                        <span class="tag" data-keyword="晴天">晴天</span>
+                        <span class="tag" data-keyword="夜曲">夜曲</span>
+                        <span class="tag" data-keyword="起风了">起风了</span>
+                        <span class="tag" data-keyword="孤勇者">孤勇者</span>
+                    </section>
+
+                    <!-- 搜索结果 -->
+                    <section class="search-results" id="searchResults" style="display:none">
+                        <div class="results-header">
+                            <h2 class="results-title">搜索结果</h2>
+                            <span class="results-count" id="resultsCount"></span>
+                        </div>
+                        <div class="song-list" id="songList"></div>
+                        <div class="results-loading" id="searchLoading" style="display:none">
+                            <div class="spinner"></div>
+                            <span>搜索中...</span>
+                        </div>
+                        <div class="results-empty" id="searchEmpty" style="display:none">
+                            <span class="empty-icon">&#128532;</span>
+                            <p>没有找到相关歌曲</p>
+                            <p class="empty-hint">试试其他关键词吧</p>
+                        </div>
+                        <div class="results-error" id="searchError" style="display:none">
+                            <span class="error-icon">&#9888;</span>
+                            <p id="searchErrorMsg">搜索出错</p>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- 播放列表视图 -->
+                <div class="view playlist-view" id="viewPlaylist" style="display:none">
+                    <div class="view-header">
+                        <h2>播放列表</h2>
+                    </div>
+                    <div class="song-list" id="playlistSongs"></div>
+                    <div class="playlist-empty" id="playlistEmpty">
+                        <span class="empty-icon">&#127925;</span>
+                        <p>播放列表为空</p>
+                        <p class="empty-hint">搜索歌曲并添加到播放列表</p>
+                    </div>
+                </div>
+
+                <!-- 播放历史视图 -->
+                <div class="view history-view" id="viewHistory" style="display:none">
+                    <div class="view-header">
+                        <h2>播放历史</h2>
+                    </div>
+                    <div class="song-list" id="historySongs"></div>
+                    <div class="playlist-empty" id="historyEmpty">
+                        <span class="empty-icon">&#128337;</span>
+                        <p>暂无播放记录</p>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- 底部播放栏 -->
+        <footer class="player-bar" id="playerBar">
+            <!-- 当前歌曲信息 -->
+            <div class="track-info">
+                <div class="track-cover" id="trackCover">
+                    <span class="cover-placeholder">&#9835;</span>
+                </div>
+                <div class="track-details">
+                    <div class="track-name" id="trackName">未在播放</div>
+                    <div class="track-artist" id="trackArtist">选择一首歌曲开始</div>
+                </div>
+                <button class="track-fav" id="btnFavorite" title="收藏">&#9825;</button>
+            </div>
+
+            <!-- 播放控制 -->
+            <div class="player-controls">
+                <div class="controls-main">
+                    <button class="ctrl-btn" id="btnPrev" title="上一首">&#9198;</button>
+                    <button class="ctrl-btn ctrl-play" id="btnPlay" title="播放/暂停">
+                        <span id="playIcon">&#9654;</span>
+                    </button>
+                    <button class="ctrl-btn" id="btnNext" title="下一首">&#9197;</button>
+                </div>
+                <div class="progress-area">
+                    <span class="time-label" id="timeCurrent">00:00</span>
+                    <div class="progress-bar" id="progressBar">
+                        <div class="progress-track">
+                            <div class="progress-fill" id="progressFill"></div>
+                            <div class="progress-thumb" id="progressThumb"></div>
+                        </div>
+                    </div>
+                    <span class="time-label" id="timeTotal">00:00</span>
+                </div>
+            </div>
+
+            <!-- 右侧控制 -->
+            <div class="player-extras">
+                <div class="volume-control">
+                    <button class="ctrl-btn" id="btnVolume" title="音量">
+                        <span id="volumeIcon">&#128266;</span>
+                    </button>
+                    <div class="volume-slider" id="volumeSlider">
+                        <div class="volume-track">
+                            <div class="volume-fill" id="volumeFill"></div>
+                        </div>
+                    </div>
+                </div>
+                <button class="ctrl-btn" id="btnPlayMode" title="播放模式">
+                    <span id="playModeIcon">&#128256;</span>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Toast 提示 -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script src="js/api.js"></script>
+    <script src="js/player.js"></script>
+    <script src="js/search.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
